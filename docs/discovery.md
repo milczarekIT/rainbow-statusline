@@ -65,6 +65,7 @@ Read from the v2.7.0 sources and checked by running 1.19.6 and 2.7.0 on macOS in
 | RTK | `~/Library/Application Support/rtk/history.db` (SQLite: `commands`, `hook_decisions`); `rtk gain -f json` gives `summary.{total_saved,total_input,...}` | `t:` and `c:` |
 | claude-mem | `~/.claude-mem/claude-mem.db` (`observations`, `sdk_sessions`, `session_summaries`, ...); `~/.claude-mem/settings.json`; worker on `127.0.0.1:37777` (`/api/health` answered 200, `/api/context/inject`) | `t:` and `c:` |
 | Caveman | Claude Code: flag `~/.claude/.caveman-active` (content `full`); transcripts contain `CAVEMAN MODE ACTIVE — level: full`. OpenCode: `~/.config/opencode/.caveman-active`, `~/.cache/opencode-statusline/cave-sessions` | badge, `c:`, `t:` |
+| Caveman proxy (`@caveman-ai/cli`) | Claude Code only: `ANTHROPIC_BASE_URL` with a local port, `~/.caveman/run/<port>.json` (`caveman.proxy.run.v1`), `~/.caveman/bin/caveman-proxy stats --report` (`caveman.stats.v1`). Read from version 5.1.0 and its public source | badge, `t:` |
 | Ponytail | Claude Code: plugin script `hooks/ponytail-statusline.sh` found via `~/.claude/plugins/installed_plugins.json`; OpenCode: `~/.config/opencode/.ponytail-active` (absent here, default `full`) | badge |
 | Claude Code plugin registry | `~/.claude/settings.json` (`enabledPlugins`), `~/.claude/plugins/installed_plugins.json` | which plugins are installed |
 

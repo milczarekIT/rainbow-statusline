@@ -316,7 +316,7 @@ func (g *guide) itemsStep(line func(string), dim lipgloss.Style) {
 	for _, l := range strings.Split(g.preview(), "\n") {
 		line("  " + l)
 	}
-	line(dim.Render("Preview with demo data. Caveman's saved tokens are an estimate."))
+	line(dim.Render("Preview with demo data. The Caveman plugin's saved tokens are an estimate."))
 }
 
 func (g *guide) densityStep(line func(string), dim lipgloss.Style) {
