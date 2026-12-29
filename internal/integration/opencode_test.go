@@ -66,6 +66,10 @@ func TestOCPluginTurnedOffIsNotInstalled(t *testing.T) {
 		`["-caveman","./plugins/caveman"]`: true,
 		`["-ponytail"]`:                    true,
 		`["-*",{"package":"./x/caveman"}]`: true,
+		`["-*","./plugins/cave\u006dan"]`:  true,
+		`["-cave\u006dan"]`:                false,
+		`["-@someone/caveman"]`:            false,
+		`["-unrelated-caveman-helper"]`:    true,
 	} {
 		e := setup(t)
 		write(t, filepath.Join(e.ocDir, "plugins", "caveman", "index.ts"), "")

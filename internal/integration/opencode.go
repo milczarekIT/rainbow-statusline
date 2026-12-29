@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -79,11 +80,17 @@ func ocPlugin(name string) bool {
 	}
 	_ = json.Unmarshal(raw, &cfg)
 	for _, list := range []json.RawMessage{cfg.Plugin, cfg.Plugins} {
-		var items []json.RawMessage
+		var items []any
 		_ = json.Unmarshal(list, &items)
 		for _, item := range items {
-			if s := string(item); s == `"-*"` || strings.Contains(s, name) {
-				on = !strings.HasPrefix(s, `"-`)
+			s := fmt.Sprint(item)
+			if id, off := strings.CutPrefix(s, "-"); off {
+				// OpenCode compares the whole id, which may be a package name.
+				if id == "*" || id == name || strings.HasPrefix(id, "@") && strings.HasSuffix(id, "/"+name) {
+					on = false
+				}
+			} else if strings.Contains(s, name) {
+				on = true
 			}
 		}
 	}
