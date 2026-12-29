@@ -4,20 +4,25 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"syscall"
+	"strings"
 	"time"
 )
 
 // Caveman's proxy (@caveman-ai/cli) is not a plugin: Claude Code reaches it
 // through ANTHROPIC_BASE_URL and it keeps its state in its own home folder.
 
-const keyCaveProxy = "cave-proxy-total"
+const prefixCaveProxy = "cavep-" // all-time total, one per Caveman home
+
+// caveProxyKey keeps sessions with different Caveman homes apart. The refresh
+// process inherits the environment, so it resolves the same home.
+func caveProxyKey() string { return hashKey(prefixCaveProxy, cavemanHome()) }
 
 // runCaveStats asks for what `caveman stats --json --all-time --agent claude`
 // prints; that command only starts this binary. Replaced in tests.
@@ -71,7 +76,7 @@ func cavemanProxyActive() bool {
 	if err != nil || u.Port() == "" {
 		return false
 	}
-	if ip := net.ParseIP(u.Hostname()); u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback()) {
+	if ip := net.ParseIP(u.Hostname()); !strings.EqualFold(u.Hostname(), "localhost") && (ip == nil || !ip.IsLoopback()) {
 		return false
 	}
 	raw, err := os.ReadFile(filepath.Join(home, "run", u.Port()+".json"))
@@ -85,35 +90,32 @@ func cavemanProxyActive() bool {
 	return json.Unmarshal(raw, &run) == nil && run.Schema == "caveman.proxy.run.v1" && pidAlive(run.PID)
 }
 
-// claudeBaseURL follows Claude Code: env in settings.json outranks the shell's.
+// claudeBaseURL trusts the environment first: Claude Code starts the status line
+// with the env of its settings already applied, a --settings file included. The
+// settings file answers when this runs outside Claude Code, as the guide does.
 func claudeBaseURL() string {
-	if raw, err := os.ReadFile(claudeSettings()); err == nil {
-		var cfg struct {
-			Env struct {
-				BaseURL string `json:"ANTHROPIC_BASE_URL"`
-			} `json:"env"`
-		}
-		if json.Unmarshal(raw, &cfg) == nil && cfg.Env.BaseURL != "" {
-			return cfg.Env.BaseURL
-		}
+	if v := os.Getenv("ANTHROPIC_BASE_URL"); v != "" {
+		return v
 	}
-	return os.Getenv("ANTHROPIC_BASE_URL")
+	raw, err := os.ReadFile(claudeSettings())
+	if err != nil {
+		return ""
+	}
+	var cfg struct {
+		Env struct {
+			BaseURL string `json:"ANTHROPIC_BASE_URL"`
+		} `json:"env"`
+	}
+	if json.Unmarshal(raw, &cfg) != nil {
+		return ""
+	}
+	return cfg.Env.BaseURL
 }
 
+// pidAlive refuses ids the system calls would misread: zero and below address a
+// process group, and a larger one would be cut to 32 bits.
 func pidAlive(pid int) bool {
-	if pid <= 0 { // would address a process group
-		return false
-	}
-	p, err := os.FindProcess(pid)
-	if err != nil {
-		return false
-	}
-	defer func() { _ = p.Release() }()
-	if runtime.GOOS == "windows" {
-		return true // FindProcess has opened it; there is no signal 0
-	}
-	err = p.Signal(syscall.Signal(0))
-	return err == nil || errors.Is(err, syscall.EPERM)
+	return pid > 0 && pid <= math.MaxInt32 && processRunning(pid)
 }
 
 // computeCaveProxy keeps the all-time saved and original input tokens.

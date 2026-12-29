@@ -26,7 +26,7 @@ func proxySetup(t *testing.T) *env {
 	e := setup(t)
 	runFile(t, e, os.Getpid())
 	t.Setenv("ANTHROPIC_BASE_URL", proxyURL)
-	e.canned[keyCaveProxy] = "2645 3700000"
+	e.canned[caveProxyKey()] = "2645 3700000"
 	return e
 }
 
@@ -54,7 +54,7 @@ func TestCavemanProxyBadge(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := proxySetup(t)
 			e.canned[keyCaveTotal] = "84100"
-			e.canned[keyCaveProxy] = tc.total
+			e.canned[caveProxyKey()] = tc.total
 			if tc.flag != "" {
 				installPlugin(t, e, cavemanPlugin, true)
 				write(t, filepath.Join(e.dir, ".caveman-active"), tc.flag)
@@ -92,23 +92,29 @@ func TestCavemanProxyDetection(t *testing.T) {
 		change func(*testing.T, *env)
 		want   bool
 	}{
-		"live":      {func(*testing.T, *env) {}, true},
-		"localhost": {base("http://localhost:8787/w/claude"), true},
-		"ipv6":      {base("http://[::1]:8787/w/claude"), true},
+		"live":            {func(*testing.T, *env) {}, true},
+		"localhost":       {base("http://localhost:8787/w/claude"), true},
+		"upper-case host": {base("http://LOCALHOST:8787/w/claude"), true},
+		"ipv6":            {base("http://[::1]:8787/w/claude"), true},
 		"from settings": {func(t *testing.T, e *env) {
 			t.Setenv("ANTHROPIC_BASE_URL", "")
 			settings(proxyURL)(t, e)
 		}, true},
-		"settings win over env": {settings("https://api.example.com"), false},
-		"no base url":           {base(""), false},
-		"remote host":           {base("http://gateway.example.com:8787/w/claude"), false},
-		"no port":               {base("http://127.0.0.1/w/claude"), false},
-		"other port":            {base("http://127.0.0.1:9999/w/claude"), false},
-		"dead pid":              {func(t *testing.T, e *env) { runFile(t, e, deadPid(t)) }, false},
-		"pid zero":              {func(t *testing.T, e *env) { runFile(t, e, 0) }, false},
-		"negative pid":          {func(t *testing.T, e *env) { runFile(t, e, -1) }, false},
-		"other schema":          {raw(`{"schema":"x","pid":` + strconv.Itoa(os.Getpid()) + `}`), false},
-		"damaged run file":      {raw(`{`), false},
+		"env wins over settings": {settings("https://api.example.com"), true}, // Claude Code has already merged them
+		"remote env over local settings": {func(t *testing.T, e *env) {
+			t.Setenv("ANTHROPIC_BASE_URL", "https://api.example.com")
+			settings(proxyURL)(t, e)
+		}, false},
+		"no base url":        {base(""), false},
+		"remote host":        {base("http://gateway.example.com:8787/w/claude"), false},
+		"no port":            {base("http://127.0.0.1/w/claude"), false},
+		"other port":         {base("http://127.0.0.1:9999/w/claude"), false},
+		"dead pid":           {func(t *testing.T, e *env) { runFile(t, e, deadPid(t)) }, false},
+		"pid zero":           {func(t *testing.T, e *env) { runFile(t, e, 0) }, false},
+		"negative pid":       {func(t *testing.T, e *env) { runFile(t, e, -1) }, false},
+		"pid beyond 32 bits": {raw(`{"schema":"caveman.proxy.run.v1","pid":4294967296}`), false},
+		"other schema":       {raw(`{"schema":"x","pid":` + strconv.Itoa(os.Getpid()) + `}`), false},
+		"damaged run file":   {raw(`{`), false},
 		"stopped": {func(t *testing.T, e *env) {
 			if err := os.Remove(filepath.Join(e.caveHome, "run", "8787.json")); err != nil {
 				t.Fatal(err)
@@ -125,6 +131,18 @@ func TestCavemanProxyDetection(t *testing.T) {
 				t.Fatalf("badge shown: %v want %v", ok, tc.want)
 			}
 		})
+	}
+}
+
+func TestCavemanProxyTotalIsPerHome(t *testing.T) {
+	e := proxySetup(t)
+	first := caveProxyKey()
+	e.caveHome = filepath.Join(e.dir, "second-home")
+	t.Setenv("CAVEMAN_HOME", e.caveHome)
+	runFile(t, e, os.Getpid())
+	e.canned[caveProxyKey()] = "200 1000"
+	if b, _ := caveBadge(nil); caveProxyKey() == first || text(b) != "[CAVEMAN] (t: 200 · 20.00%)" {
+		t.Fatalf("got %q", text(b))
 	}
 }
 
@@ -170,7 +188,7 @@ func TestCavemanProxyTotal(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			runCaveStats = func(context.Context) ([]byte, error) { return []byte(tc.out), tc.err }
-			v, err := compute(t.Context(), keyCaveProxy)
+			v, err := compute(t.Context(), caveProxyKey())
 			if string(v) != tc.want || (err != nil) != (tc.want == "") {
 				t.Fatalf("got %q %v want %q", v, err, tc.want)
 			}

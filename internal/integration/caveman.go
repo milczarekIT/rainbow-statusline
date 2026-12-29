@@ -44,7 +44,7 @@ func (c caveman) Badge(s model.Session) (render.Badge, bool) {
 	if s.Agent != "claude" || !cavemanProxyActive() {
 		return b, ok
 	}
-	saved, before, hit := cachedPair(keyCaveProxy, ageTotal)
+	saved, before, hit := cachedPair(caveProxyKey(), ageTotal)
 	label := "proxy t: "
 	if !ok {
 		b = render.Badge{Name: "CAVEMAN", Lines: []render.Segment{{Text: "[CAVEMAN]", FG: cavemanColour}}}
