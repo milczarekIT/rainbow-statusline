@@ -23,8 +23,17 @@ type openCodeInput struct {
 	Variant      string            `json:"variant"`
 	ContextLimit json.RawMessage   `json:"contextLimit"`
 	Started      json.RawMessage   `json:"started"`
+	Totals       *openCodeTotals   `json:"totals"`
 	Messages     []openCodeMessage `json:"messages"`
 	Bash         []json.RawMessage `json:"bash"`
+}
+
+// openCodeTotals covers the whole session. OpenCode 2 loads only the newest
+// messages, so the plugin sends these from the session's own record.
+type openCodeTotals struct {
+	Output    json.RawMessage `json:"output"`
+	Reasoning json.RawMessage `json:"reasoning"`
+	Cost      json.RawMessage `json:"cost"`
 }
 
 type openCodeMessage struct {
@@ -60,13 +69,19 @@ func parseOpenCode(stdin []byte) model.Session {
 		at := time.UnixMilli(*ms)
 		s.StartedAt = &at
 	}
-	if s.SessionID != "" {
-		s.CostUSD = sumCost(in.Messages)
+	counted := in.Messages
+	if t := in.Totals; t != nil {
+		m := openCodeMessage{Cost: t.Cost}
+		m.Tokens.Output, m.Tokens.Reasoning = t.Output, t.Reasoning
+		counted = []openCodeMessage{m}
 	}
+	if s.SessionID != "" {
+		s.CostUSD = sumCost(counted)
+	}
+	s.OutTokens = sumOut(counted)
 	if len(in.Messages) == 0 {
 		return s
 	}
-	s.OutTokens = sumOut(in.Messages)
 
 	last := in.Messages[len(in.Messages)-1]
 	s.CacheRead = token(last.Tokens.Cache.Read)

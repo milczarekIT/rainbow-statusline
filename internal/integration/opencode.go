@@ -2,8 +2,10 @@ package integration
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -59,27 +61,40 @@ func defaultOpenCodeDB() string {
 	return filepath.Join(xdgDir("XDG_DATA_HOME", ".local", "share"), "opencode", "opencode.db")
 }
 
-// ocPlugin reports whether OpenCode has a tool: listed in opencode.json's
-// `plugin` or dropped into plugins/, which it loads by itself.
+// ocPlugin reports whether OpenCode has a tool: dropped into plugins/, which it
+// loads by itself, or listed in opencode.json's `plugin` (OpenCode 1) or
+// `plugins` (OpenCode 2), where an entry starting with - turns a plugin off.
 func ocPlugin(name string) bool {
-	if raw, err := os.ReadFile(filepath.Join(openCodeDir(), "opencode.json")); err == nil {
-		var cfg struct {
-			Plugin json.RawMessage `json:"plugin"`
-		}
-		if json.Unmarshal(raw, &cfg) == nil && strings.Contains(string(cfg.Plugin), name) {
-			return true
-		}
-	}
-	entries, err := os.ReadDir(filepath.Join(openCodeDir(), "plugins"))
-	if err != nil {
-		return false
-	}
+	on := false
+	entries, _ := os.ReadDir(filepath.Join(openCodeDir(), "plugins"))
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), name) {
-			return true
+		on = on || strings.HasPrefix(e.Name(), name)
+	}
+	raw, err := os.ReadFile(filepath.Join(openCodeDir(), "opencode.json"))
+	if err != nil {
+		return on
+	}
+	var cfg struct {
+		Plugin  json.RawMessage `json:"plugin"`
+		Plugins json.RawMessage `json:"plugins"`
+	}
+	_ = json.Unmarshal(raw, &cfg)
+	for _, list := range []json.RawMessage{cfg.Plugin, cfg.Plugins} {
+		var items []any
+		_ = json.Unmarshal(list, &items)
+		for _, item := range items {
+			s := fmt.Sprint(item)
+			if id, off := strings.CutPrefix(s, "-"); off {
+				// OpenCode compares the whole id, which may be a package name.
+				if id == "*" || id == name || strings.HasPrefix(id, "@") && strings.HasSuffix(id, "/"+name) {
+					on = false
+				}
+			} else if strings.Contains(s, name) {
+				on = true
+			}
 		}
 	}
-	return false
+	return on
 }
 
 // RecordCaveSession remembers a session that started in Caveman's full mode.
@@ -164,13 +179,38 @@ func computeCaveTotalOC(ctx context.Context) ([]byte, error) {
 	defer db.Close()
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	from, err := caveSource(ctx, db)
+	if err != nil {
+		return nil, err
+	}
 	var total int64
 	err = db.QueryRowContext(ctx, `
-		select coalesce(sum(tokens_output + tokens_reasoning), 0) from session
+		select coalesce(sum(tokens_output + tokens_reasoning), 0) from (`+from+`)
 		where id in (select value from json_each(?1)) or parent_id in (select value from json_each(?1))`,
 		string(list)).Scan(&total)
 	if err != nil {
 		return nil, err
 	}
 	return []byte(strconv.FormatInt(total, 10)), nil
+}
+
+// caveSource selects every session once. OpenCode 2 keeps its sessions in
+// session_v2 and leaves the ones it copied from OpenCode 1 in session.
+func caveSource(ctx context.Context, db *sql.DB) (string, error) {
+	var v1, v2 bool
+	err := db.QueryRowContext(ctx, `
+		select coalesce(max(name = 'session'), 0), coalesce(max(name = 'session_v2'), 0)
+		from sqlite_master where type = 'table'`).Scan(&v1, &v2)
+	const columns = `select id, parent_id, tokens_output, tokens_reasoning from `
+	switch {
+	case err != nil:
+		return "", err
+	case v1 && v2:
+		return columns + `session_v2 union all ` + columns + `session where id not in (select id from session_v2)`, nil
+	case v2:
+		return columns + `session_v2`, nil
+	case v1:
+		return columns + `session`, nil
+	}
+	return "", errors.New("opencode: no session table")
 }

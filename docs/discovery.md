@@ -3,7 +3,7 @@
 Findings from running the real assistants on macOS (2026-11-01), plus what is still open for Windows.
 Samples live in `testdata/` (scrubbed, see `testdata/README.md`). Collection scripts: `scripts/collect-samples.sh`, `scripts/collect-samples.ps1`.
 
-Versions seen: Claude Code 2.1.316, Copilot CLI 1.0.105, OpenCode 1.19.5, RTK 0.51.0.
+Versions seen: Claude Code 2.1.316, Copilot CLI 1.0.105, OpenCode 1.19.5 (and 2.7.0, see below), RTK 0.51.0.
 
 ## How samples were captured without touching real settings
 
@@ -44,6 +44,19 @@ Real settings were not written: `~/.claude/settings.json` and `~/.copilot/config
 - Database: `$XDG_DATA_HOME/opencode/opencode.db` (default `~/.local/share/opencode/opencode.db`). Table `session` columns: `id, project_id, workspace_id, parent_id, slug, directory, path, title, version, share_url, summary_*, metadata, cost, tokens_input, tokens_output, tokens_reasoning, tokens_cache_read, tokens_cache_write, revert, permission, agent, model, time_created, time_updated, time_compacting, time_archived`.
 - Config: `$XDG_CONFIG_HOME/opencode/` (`opencode.json`, `tui.json`, `plugins/`). Plugin flag files `.caveman-active` and `.ponytail-active` live there.
 - A TUI plugin can run an executable on macOS: `scripts/probe/exec-probe.tsx` ran `echo` every 2 s (24-52 ms per run) and drew the result in the `app_bottom` slot. `opencode --pure` skips plugins, so it must not be used for this test. Windows: not yet checked.
+
+## OpenCode 2
+
+Read from the v2.7.0 sources and checked by running 1.19.6 and 2.7.0 on macOS in temporary folders.
+
+- Same command (`opencode`) and same config folder as OpenCode 1. The TUI plugin API is different: the default export needs `id` and `setup(context)`; OpenCode 1 needs `id` and `tui(api)` and ignores `setup`, so one file can hold both. A file without `setup` is rejected.
+- OpenCode 2 loads `plugins/<name>/tui.tsx` by itself. It reads `cli.json`, not `tui.json`; on its first start without a `cli.json` it copies the `plugin` list there. An entry that points at a file is skipped, and one that points at nothing is ignored.
+- There is no `app_bottom` slot. `app` is the area under the whole view, on the home screen and in a session. Vertical session tabs sit beside it, so it can be narrower than the terminal. A box there needs `flexShrink={0}`, or a full session squeezes lines out.
+- Only the newest 20 messages of a session are loaded. Whole-session `cost` and `tokens` are on the session record and include requests such as naming the session (165 output and reasoning tokens against 84 in the messages of one test session).
+- The shell tool is named `shell`; sessions copied from OpenCode 1 may still say `bash`. A model without a chosen variant is recorded with the variant `default`.
+- Database: the same `opencode.db`, with sessions in `session_v2`. Sessions of OpenCode 1 are copied there and the originals stay in `session`.
+- Server plugins are listed under `plugins` in `opencode.json` (OpenCode 1: `plugin`), as strings or `{ "package": ... }`; a leading `-` turns one off.
+- For tests in a temporary home, set `OPENCODE_DISABLE_FILEWATCHER=1` and start with `--standalone`. Without them OpenCode 2 spent about 10 s per watched folder at the start on the test machine, and a background server stayed behind.
 
 ## Data locations of the integrations (macOS)
 

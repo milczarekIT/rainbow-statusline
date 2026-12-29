@@ -177,3 +177,41 @@ func TestOpenCodeOutputAboveTheCeilingIsUnknown(t *testing.T) {
 		t.Errorf("ordinary sum: %v", got)
 	}
 }
+
+func withTotals(totals string) []byte {
+	return []byte(strings.Replace(fullSession, `"messages":`, `"totals": `+totals+`, "messages":`, 1))
+}
+
+// OpenCode 2 loads only the newest messages, so their sum is not the session's.
+func TestOpenCodeTotalsReplaceTheSumOfLoadedMessages(t *testing.T) {
+	s := Parse("opencode", withTotals(`{"output":9000,"reasoning":1000,"cost":3.5}`))
+	if s.OutTokens == nil || *s.OutTokens != 10000 {
+		t.Errorf("out: %v", s.OutTokens)
+	}
+	if s.CostUSD == nil || *s.CostUSD != 3.5 {
+		t.Errorf("cost: %v", s.CostUSD)
+	}
+	if s.ContextUsed == nil || *s.ContextUsed != 103415 {
+		t.Errorf("ctx: %v", s.ContextUsed)
+	}
+}
+
+func TestOpenCodeBadTotalsAreUnknown(t *testing.T) {
+	for _, totals := range []string{`{"output":-1,"reasoning":0,"cost":1}`, `{"output":"x","reasoning":0,"cost":1}`, `{"output":5,"cost":1}`} {
+		if s := Parse("opencode", withTotals(totals)); s.OutTokens != nil {
+			t.Errorf("%s: out %v", totals, *s.OutTokens)
+		}
+	}
+	for _, totals := range []string{`{"output":5,"reasoning":0,"cost":-1}`, `{"output":5,"reasoning":0}`} {
+		if s := Parse("opencode", withTotals(totals)); s.CostUSD != nil {
+			t.Errorf("%s: cost %v", totals, *s.CostUSD)
+		}
+	}
+}
+
+func TestOpenCodeZeroTotals(t *testing.T) {
+	s := Parse("opencode", []byte(`{"sessionID":"ses_a","totals":{"output":0,"reasoning":0,"cost":0},"messages":[]}`))
+	if s.OutTokens != nil || s.CostUSD == nil || *s.CostUSD != 0 {
+		t.Errorf("out %v cost %v", s.OutTokens, s.CostUSD)
+	}
+}
