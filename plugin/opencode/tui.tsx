@@ -38,7 +38,7 @@ const valid = (v: any): v is Segment[][] =>
   v.every((l) => Array.isArray(l) && l.every((s) => s !== null && typeof s === "object" && typeof s.text === "string"))
 
 // Asks the binary for the lines once a second until stop is called.
-function start(collect: () => object, width: () => number) {
+function start(collect: () => { sessionID?: string }, width: () => number) {
   const [lines, setLines] = createSignal<Segment[][]>([])
   let running = false
   let drawn = ""
@@ -46,13 +46,15 @@ function start(collect: () => object, width: () => number) {
     if (running) return
     running = true
     try {
-      const payload = JSON.stringify(collect())
+      const payload = collect()
       const args = ["--agent", "opencode", "--format", "json"]
       if (width() > 1) args.push("--width", String(width() - 1))
       const child = execFile(BIN, args, { cwd: homedir(), timeout: LIMIT_MS, windowsHide: true }, (err, out) => {
         running = false
         if (err || out === drawn) return
         try {
+          // The user may have moved to another session while the binary ran.
+          if (collect().sessionID !== payload.sessionID) return
           const parsed = JSON.parse(out)
           if (valid(parsed)) {
             drawn = out
@@ -62,7 +64,7 @@ function start(collect: () => object, width: () => number) {
       })
       // A missing binary closes stdin at once; unhandled, that error would take the TUI down.
       child.stdin?.on("error", () => {})
-      child.stdin?.end(payload)
+      child.stdin?.end(JSON.stringify(payload))
     } catch {
       running = false
     }
@@ -136,7 +138,6 @@ type AssistantV2 = {
   type: "assistant"
   model: ModelRef
   content: (ToolV2 | { type: "text" | "reasoning" })[]
-  cost?: number
   tokens?: Tokens
   time: { completed?: number }
 }
@@ -159,8 +160,6 @@ type ContextV2 = {
     slot(claim: { append: "app"; render: () => unknown }): () => void
   }
 }
-
-const NO_TOKENS: Tokens = { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }
 
 const setup = (context: ContextV2) => {
   const { data, ui } = context
@@ -197,11 +196,7 @@ const setup = (context: ContextV2) => {
       // Only the newest messages are loaded, so the sums come from the session itself.
       // Until it has arrived they are empty, which draws as unknown, not as the sum of a few messages.
       totals: sessionID && { output: session?.tokens.output, reasoning: session?.tokens.reasoning, cost: session?.cost },
-      messages: assistant.map((m) => ({
-        tokens: m.tokens ?? NO_TOKENS,
-        cost: m.cost ?? 0,
-        completed: m.time.completed,
-      })),
+      messages: assistant.map((m) => ({ tokens: m.tokens, completed: m.time.completed })),
       bash,
     }
   }

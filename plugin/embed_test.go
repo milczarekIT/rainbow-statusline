@@ -10,7 +10,7 @@ func TestOpenCodeFilesHoldThePlugin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"RAINBOW_STATUSLINE_BIN", `const INSTALLED_BIN = ""`, "windowsHide: true", `"--format", "json"`, "app_bottom", "setup", `append: "app"`, "totals: sessionID && ", "box?.width || context.renderer.width", "flexShrink={0}", `"default"`, "isAbsolute(", "cwd: homedir()", `includes("rtk")`, `typeof s.text === "string"`} {
+	for _, want := range []string{"RAINBOW_STATUSLINE_BIN", `const INSTALLED_BIN = ""`, "windowsHide: true", `"--format", "json"`, "app_bottom", "setup", `append: "app"`, "totals: sessionID && ", "box?.width || context.renderer.width", "flexShrink={0}", "collect().sessionID !== payload.sessionID", "tokens: m.tokens, completed", `"default"`, "isAbsolute(", "cwd: homedir()", `includes("rtk")`, `typeof s.text === "string"`} {
 		if !strings.Contains(string(src), want) {
 			t.Errorf("missing %q", want)
 		}
