@@ -60,40 +60,34 @@ func defaultOpenCodeDB() string {
 	return filepath.Join(xdgDir("XDG_DATA_HOME", ".local", "share"), "opencode", "opencode.db")
 }
 
-// ocPlugin reports whether OpenCode has a tool: listed in opencode.json's
-// `plugin` (OpenCode 1) or `plugins` (OpenCode 2), or dropped into plugins/,
-// which it loads by itself. An entry starting with - turns a plugin off.
+// ocPlugin reports whether OpenCode has a tool: dropped into plugins/, which it
+// loads by itself, or listed in opencode.json's `plugin` (OpenCode 1) or
+// `plugins` (OpenCode 2), where an entry starting with - turns a plugin off.
 func ocPlugin(name string) bool {
-	if raw, err := os.ReadFile(filepath.Join(openCodeDir(), "opencode.json")); err == nil {
-		var cfg struct {
-			Plugin  json.RawMessage `json:"plugin"`
-			Plugins json.RawMessage `json:"plugins"`
-		}
-		if json.Unmarshal(raw, &cfg) == nil && (lists(cfg.Plugin, name) || lists(cfg.Plugins, name)) {
-			return true
-		}
+	on := false
+	entries, _ := os.ReadDir(filepath.Join(openCodeDir(), "plugins"))
+	for _, e := range entries {
+		on = on || strings.HasPrefix(e.Name(), name)
 	}
-	entries, err := os.ReadDir(filepath.Join(openCodeDir(), "plugins"))
+	raw, err := os.ReadFile(filepath.Join(openCodeDir(), "opencode.json"))
 	if err != nil {
-		return false
+		return on
 	}
-	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), name) {
-			return true
+	var cfg struct {
+		Plugin  json.RawMessage `json:"plugin"`
+		Plugins json.RawMessage `json:"plugins"`
+	}
+	_ = json.Unmarshal(raw, &cfg)
+	for _, list := range []json.RawMessage{cfg.Plugin, cfg.Plugins} {
+		var items []json.RawMessage
+		_ = json.Unmarshal(list, &items)
+		for _, item := range items {
+			if s := string(item); s == `"-*"` || strings.Contains(s, name) {
+				on = !strings.HasPrefix(s, `"-`)
+			}
 		}
 	}
-	return false
-}
-
-func lists(raw json.RawMessage, name string) bool {
-	var entries []json.RawMessage
-	_ = json.Unmarshal(raw, &entries)
-	for _, e := range entries {
-		if s := string(e); !strings.HasPrefix(s, `"-`) && strings.Contains(s, name) {
-			return true
-		}
-	}
-	return false
+	return on
 }
 
 // RecordCaveSession remembers a session that started in Caveman's full mode.

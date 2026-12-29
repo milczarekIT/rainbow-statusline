@@ -57,6 +57,25 @@ func TestOCPluginReadsV2Key(t *testing.T) {
 	}
 }
 
+// OpenCode 2 applies the list in order, on top of what plugins/ holds.
+func TestOCPluginTurnedOffIsNotInstalled(t *testing.T) {
+	for list, want := range map[string]bool{
+		`["-caveman"]`:                     false,
+		`["./plugins/caveman","-caveman"]`: false,
+		`["-*"]`:                           false,
+		`["-caveman","./plugins/caveman"]`: true,
+		`["-ponytail"]`:                    true,
+		`["-*",{"package":"./x/caveman"}]`: true,
+	} {
+		e := setup(t)
+		write(t, filepath.Join(e.ocDir, "plugins", "caveman", "index.ts"), "")
+		write(t, filepath.Join(e.ocDir, "opencode.json"), `{"plugins":`+list+`}`)
+		if got := ocPlugin("caveman"); got != want {
+			t.Errorf("%s: got %v", list, got)
+		}
+	}
+}
+
 func TestOpenCodeDirHonoursXDG(t *testing.T) {
 	// On Windows only a path with a drive is absolute: Abs adds the current one.
 	abs := func(p string) string { a, _ := filepath.Abs(filepath.FromSlash(p)); return a }
