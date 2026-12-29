@@ -46,6 +46,17 @@ func TestOCPluginInstalledWhenListedOrInPluginsDir(t *testing.T) {
 	}
 }
 
+func TestOCPluginReadsV2Key(t *testing.T) {
+	e := setup(t)
+	write(t, filepath.Join(e.ocDir, "opencode.json"), `{"plugins":["./plugins/caveman",{"package":"@dietrichgebert/ponytail"},"-rtk"]}`)
+	if !ocPlugin("caveman") || !ocPlugin("ponytail") {
+		t.Fatal("listed plugin not seen")
+	}
+	if ocPlugin("rtk") {
+		t.Fatal("a plugin turned off counted")
+	}
+}
+
 func TestOpenCodeDirHonoursXDG(t *testing.T) {
 	// On Windows only a path with a drive is absolute: Abs adds the current one.
 	abs := func(p string) string { a, _ := filepath.Abs(filepath.FromSlash(p)); return a }
@@ -219,6 +230,49 @@ func TestOpenCodeCaveTotalReadsLiveWALWithBothLogs(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(e.oldCaveLog); string(after) != raw {
 		t.Fatal("old log changed")
+	}
+}
+
+// OpenCode 2 keeps sessions in session_v2; it copies those of OpenCode 1 there
+// and leaves the originals in session.
+func TestOpenCodeCaveTotalAcrossVersions(t *testing.T) {
+	v2Schema := strings.Replace(sessionSchema, "table session", "table session_v2", 1)
+	for name, c := range map[string]struct {
+		stmts []string
+		want  string
+	}{
+		"only v1": {[]string{sessionSchema, `insert into session values ('ses_1', null, 10, 5)`}, "15"},
+		"only v2": {[]string{v2Schema, `insert into session_v2 values ('ses_1', null, 20, 5)`}, "25"},
+		"copied session counts once": {[]string{sessionSchema, v2Schema,
+			`insert into session values ('ses_1', null, 10, 5)`,
+			`insert into session_v2 values ('ses_1', null, 20, 5)`}, "25"},
+		"child not copied yet": {[]string{sessionSchema, v2Schema,
+			`insert into session values ('ses_1', null, 10, 5)`,
+			`insert into session values ('ses_2', 'ses_1', 3, 0)`,
+			`insert into session_v2 values ('ses_1', null, 20, 5)`}, "28"},
+		"neither": {[]string{`create table other (id text)`}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := setup(t)
+			write(t, e.oldCaveLog, "ses_1\n")
+			if err := os.MkdirAll(filepath.Dir(e.ocDB), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			db, err := sqlOpen(e.ocDB)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, s := range c.stmts {
+				if _, err := db.Exec(s); err != nil {
+					t.Fatalf("%s: %v", s, err)
+				}
+			}
+			db.Close()
+			v, err := compute(context.Background(), keyCaveTotalOC)
+			if string(v) != c.want || (err != nil) != (c.want == "") {
+				t.Fatalf("got %q, %v; want %q", v, err, c.want)
+			}
+		})
 	}
 }
 
