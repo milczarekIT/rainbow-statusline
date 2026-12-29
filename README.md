@@ -1,6 +1,6 @@
 # Rainbow Statusline
 
-One status line for AI coding assistants. It shows where you are, which plugins are active, the model, how full the context is, what the session costs and how long the prompt cache lives, in the same layout in Claude Code, Copilot CLI and OpenCode.
+One status line for AI coding assistants. It shows where you are, which plugins are active, the model, how full the context is, what the session costs and how long the prompt cache lives, in the same layout in Claude Code, Copilot CLI and OpenCode 1 and 2.
 
 ![Rainbow Statusline showing the path, plugin badges, model, context bar, session cost and cache timer in colour](docs/statusline.svg)
 
@@ -34,6 +34,10 @@ Use Windows Terminal on Windows; it is the supported terminal. Under Git Bash or
 The first time, a short guide lists the assistants it finds, lets you pick which items to show and how dense the line is, and shows a live preview. Nothing in your assistants' settings changes until you confirm, and every file is backed up first. If an assistant already has a different status line, the guide shows it and asks before replacing it. Afterwards the same command opens a single configuration screen with a list of items and a live preview; `s` saves.
 
 ![The first-run guide: choosing assistants, items and density with a live preview, then installing](docs/first-run.gif)
+
+### OpenCode 1 and 2
+
+One plugin file serves both versions, so moving between OpenCode 1 and 2 needs no new install. If you installed Rainbow Statusline before it supported OpenCode 2, update it and run `rainbow-statusline install` once.
 
 ### Setup from a script
 
@@ -88,6 +92,7 @@ The longer lines are wrapped here to fit the page.
 | RTK, claude-mem total `t:` | yes | yes | from the machine-wide data, when installed |
 | Verified on macOS | figures checked on real session data | figures checked on real session data | through real samples of its input |
 | Verified on Linux (Ubuntu 24.04) | through real samples of its input | through real samples of its input | through real samples of its input |
+| Verified with OpenCode 2 | — | macOS only (2.7.0) | — |
 | Verified on Windows | not yet | not yet | not yet |
 
 A dash (`—`) means the assistant does not provide the value or it could not be read. A value that is not a measurement carries a `~`. A percentage outside 0–100, a negative count, an unreadable value, more than a trillion tokens, more than a million USD, or a `t:` total smaller than its `c:` session figure is shown as `—`, never clamped. Windows support is built and unit-tested, but the real assistants have not yet been run there, so treat it as unverified until this table says otherwise.
@@ -99,12 +104,12 @@ A dash (`—`) means the assistant does not provide the value or it could not be
 | `user@host:dir` | Operating system user and host name; the assistant's working directory. |
 | Model, effort | The assistant's own model name and effort level (OpenCode: its variant). |
 | `ctx` | Tokens in use over the context size. Used tokens are the latest call's input plus cache read plus cache write. The percentage is the assistant's own figure when it is within 2 points of used/size, otherwise used/size. Green below 50%, yellow below 80%, red from 80%. |
-| `Σout` | Output tokens summed over the session: the largest output count seen per message in the Claude Code transcript (subagents included), or the sum over messages in OpenCode. |
-| `session ~$` | The assistant's own running cost in USD (Claude Code `cost.total_cost_usd`; OpenCode: sum of message costs). It is an estimate, hence the `~`. Copilot reports no USD cost. |
+| `Σout` | Output tokens summed over the session: the largest output count seen per message in the Claude Code transcript (subagents included), or the sum over messages in OpenCode 1. OpenCode 2 loads only the newest messages, so there it is the session's own total, which also counts requests OpenCode makes by itself, such as naming the session. |
+| `session ~$` | The assistant's own running cost in USD (Claude Code `cost.total_cost_usd`; OpenCode 1: sum of message costs; OpenCode 2: the session's own total). It is an estimate, hence the `~`. Copilot reports no USD cost. |
 | `⚡ read / write` | Cache read and write tokens of the latest call (Claude Code, OpenCode). Copilot reports only session totals, so it shows `cache —`. |
 | `⏱` | Time left on the prompt cache, from the assistant's own expiry (Claude Code). OpenCode gives no expiry, so it is the last reply plus five minutes and is marked `~`. Yellow in the last 40% of the cache life, red in the last minute, `✖ expired` after. The suffix `5m` or `1h` is the cache life. |
 | `[PONYTAIL]`, `[CAVEMAN]` | The plugin's own mode flag file. The badge is hidden when the plugin is missing or off. |
-| RTK `c:` | Tokens saved and percentage for this session: rows of RTK's `history.db` matched to the session through RTK's hook decisions (Claude Code) or the session's bash commands (OpenCode). |
+| RTK `c:` | Tokens saved and percentage for this session: rows of RTK's `history.db` matched to the session through RTK's hook decisions (Claude Code) or the session's shell commands (OpenCode). OpenCode 2 loads only the newest messages, so after reopening a long session this can read low. |
 | RTK `t:` | All-time saved and input tokens from `rtk gain -f json`, and their ratio. |
 | claude-mem `c:` | The `work \| saved` line claude-mem injected into this session: read from the transcript (Claude Code) or from the local worker at `127.0.0.1:37777` (OpenCode). |
 | claude-mem `t:` | claude-mem's own formula over its database: saved = sum of `discovery_tokens` minus the tokens needed to read the observations (about one token per four characters); work = sum of `discovery_tokens`; the percentage is saved over work. It is a potential, not a measurement, and is shown without `~`. |
@@ -124,7 +129,7 @@ Run this first, while the program is still installed:
 rainbow-statusline uninstall
 ```
 
-It removes only the entries it added to your assistants' settings and restores the status line you had before. It leaves the program's own files, so running `rainbow-statusline` again opens the configuration screen, and `s` installs it again:
+It removes only the entries it added to your assistants' settings and restores the status line you had before. If OpenCode 2 copied the plugin entry from `tui.json` into its own `cli.json`, that line stays there; it has no effect and you can delete it. It leaves the program's own files, so running `rainbow-statusline` again opens the configuration screen, and `s` installs it again:
 
 | | macOS | Linux | Windows |
 |---|---|---|---|
