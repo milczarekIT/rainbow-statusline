@@ -128,6 +128,30 @@ func TestCavemanProxyDetection(t *testing.T) {
 	}
 }
 
+// Without a home folder the paths would be relative, and a project folder could
+// supply the run file and the binary behind them.
+func TestCavemanProxyNeedsAnAbsoluteHome(t *testing.T) {
+	e := proxySetup(t)
+	t.Setenv("CAVEMAN_HOME", "caveman-home") // relative, so ignored
+	t.Chdir(e.dir)
+	name := filepath.Base(cavemanProxyBin())
+	for _, home := range []string{"caveman-home", ".caveman"} {
+		write(t, filepath.Join(home, "run", "8787.json"), `{"schema":"caveman.proxy.run.v1","pid":`+strconv.Itoa(os.Getpid())+`}`)
+		write(t, filepath.Join(home, "bin", name), "")
+	}
+	old := homeDir
+	t.Cleanup(func() { homeDir = old })
+	for _, h := range []string{"", "."} {
+		homeDir = func() (string, error) { return h, nil }
+		if cavemanProxyActive() {
+			t.Errorf("home %q: active", h)
+		}
+		if got := cavemanProxyBin(); got != name {
+			t.Errorf("home %q: runs %q", h, got)
+		}
+	}
+}
+
 func TestCavemanProxyTotal(t *testing.T) {
 	setup(t)
 	old := runCaveStats

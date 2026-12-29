@@ -29,12 +29,16 @@ var runCaveStats = func(ctx context.Context) ([]byte, error) {
 }
 
 // cavemanHome ignores a relative CAVEMAN_HOME: a project folder could supply
-// the files, and the binary, behind it.
+// the files, and the binary, behind it. For the same reason it is empty when
+// the home folder is unknown.
 func cavemanHome() string {
 	if d := os.Getenv("CAVEMAN_HOME"); filepath.IsAbs(d) {
 		return d
 	}
 	h, _ := homeDir()
+	if !filepath.IsAbs(h) {
+		return ""
+	}
 	return filepath.Join(h, ".caveman")
 }
 
@@ -45,7 +49,11 @@ func cavemanProxyBin() string {
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
-	p := filepath.Join(cavemanHome(), "bin", name)
+	home := cavemanHome()
+	if home == "" {
+		return name
+	}
+	p := filepath.Join(home, "bin", name)
 	if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
 		return p
 	}
@@ -55,6 +63,10 @@ func cavemanProxyBin() string {
 // cavemanProxyActive reports whether Claude Code is routed to a local Caveman
 // proxy that is running now. An installed but unused proxy does not count.
 func cavemanProxyActive() bool {
+	home := cavemanHome()
+	if home == "" {
+		return false
+	}
 	u, err := url.Parse(claudeBaseURL())
 	if err != nil || u.Port() == "" {
 		return false
@@ -62,7 +74,7 @@ func cavemanProxyActive() bool {
 	if ip := net.ParseIP(u.Hostname()); u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback()) {
 		return false
 	}
-	raw, err := os.ReadFile(filepath.Join(cavemanHome(), "run", u.Port()+".json"))
+	raw, err := os.ReadFile(filepath.Join(home, "run", u.Port()+".json"))
 	if err != nil {
 		return false
 	}
