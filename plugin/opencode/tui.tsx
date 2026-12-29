@@ -73,8 +73,8 @@ function start(collect: () => object, width: () => number) {
   return { lines, stop: () => clearInterval(tick) }
 }
 
-const StatusLine = (props: { lines: Segment[][] }) => (
-  <box flexDirection="column" flexShrink={0} paddingLeft={1}>
+const StatusLine = (props: { lines: Segment[][]; ref?: (box: { width: number }) => void }) => (
+  <box ref={props.ref} flexDirection="column" flexShrink={0} paddingLeft={1}>
     <For each={props.lines}>
       {(line) => (
         <text>
@@ -195,7 +195,8 @@ const setup = (context: ContextV2) => {
         ?.find((m) => m.providerID === model?.providerID && m.id === model?.id)?.limit.context,
       started: session?.time.created,
       // Only the newest messages are loaded, so the sums come from the session itself.
-      totals: session && { output: session.tokens.output, reasoning: session.tokens.reasoning, cost: session.cost },
+      // Until it has arrived they are empty, which draws as unknown, not as the sum of a few messages.
+      totals: sessionID && { output: session?.tokens.output, reasoning: session?.tokens.reasoning, cost: session?.cost },
       messages: assistant.map((m) => ({
         tokens: m.tokens ?? NO_TOKENS,
         cost: m.cost ?? 0,
@@ -205,8 +206,10 @@ const setup = (context: ContextV2) => {
     }
   }
 
-  const { lines, stop } = start(collect, () => context.renderer.width)
-  ui.slot({ append: "app", render: () => <StatusLine lines={lines()} /> })
+  // Vertical session tabs take columns from the slot, so its own width counts once it is laid out.
+  let box: { width: number } | undefined
+  const { lines, stop } = start(collect, () => box?.width || context.renderer.width)
+  ui.slot({ append: "app", render: () => <StatusLine lines={lines()} ref={(b) => (box = b)} /> })
   return stop
 }
 
