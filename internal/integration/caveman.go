@@ -34,13 +34,31 @@ type caveman struct{}
 
 func (caveman) ID() string { return "caveman" }
 
-func (caveman) Detected() bool { return pluginActive(cavemanPlugin) }
+func (caveman) Detected() bool { return pluginActive(cavemanPlugin) || cavemanProxyActive() }
 
-// Badge is the plugin's own ([CAVEMAN], [CAVEMAN:MODE]); in full mode it adds
+// Badge covers both forms of Caveman, which can run together. The plugin's
+// figures estimate output saved; the proxy's total is Caveman's own count of
+// input saved, so it has no "~" and the two are never added up.
+func (c caveman) Badge(s model.Session) (render.Badge, bool) {
+	b, ok := c.pluginBadge(s)
+	if s.Agent != "claude" || !cavemanProxyActive() {
+		return b, ok
+	}
+	saved, before, hit := cachedPair(keyCaveProxy, ageTotal)
+	label := "proxy t: "
+	if !ok {
+		b = render.Badge{Name: "CAVEMAN", Lines: []render.Segment{{Text: "[CAVEMAN]", FG: cavemanColour}}}
+		label = "t: "
+	}
+	b.Lines = append(b.Lines, render.Segment{Text: " (" + label + savedText(saved, before, hit, 2) + ")", FG: cavemanColour})
+	return b, true
+}
+
+// pluginBadge is the plugin's own ([CAVEMAN], [CAVEMAN:MODE]); in full mode it adds
 // "(c: ~saved | t: ~saved)", estimated as output tokens × 0.65/0.35 (Caveman's
 // benchmark ratio). Both numbers are estimates, so both carry "~".
-func (c caveman) Badge(s model.Session) (render.Badge, bool) {
-	installed, dir, totalKey := c.Detected, claudeDir(), keyCaveTotal
+func (caveman) pluginBadge(s model.Session) (render.Badge, bool) {
+	installed, dir, totalKey := func() bool { return pluginActive(cavemanPlugin) }, claudeDir(), keyCaveTotal
 	if s.Agent == "opencode" {
 		installed, dir, totalKey = func() bool { return ocPlugin("caveman") }, openCodeDir(), keyCaveTotalOC
 	}

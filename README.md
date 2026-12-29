@@ -108,12 +108,13 @@ A dash (`—`) means the assistant does not provide the value or it could not be
 | `session ~$` | The assistant's own running cost in USD (Claude Code `cost.total_cost_usd`; OpenCode 1: sum of message costs; OpenCode 2: the session's own total). It is an estimate, hence the `~`. Copilot reports no USD cost. |
 | `⚡ read / write` | Cache read and write tokens of the latest call (Claude Code, OpenCode). Copilot reports only session totals, so it shows `cache —`. |
 | `⏱` | Time left on the prompt cache, from the assistant's own expiry (Claude Code). OpenCode gives no expiry, so it is the last reply plus five minutes and is marked `~`. Yellow in the last 40% of the cache life, red in the last minute, `✖ expired` after. The suffix `5m` or `1h` is the cache life. |
-| `[PONYTAIL]`, `[CAVEMAN]` | The plugin's own mode flag file. The badge is hidden when the plugin is missing or off. |
+| `[PONYTAIL]`, `[CAVEMAN]` | The plugin's own mode flag file. The badge is hidden when the plugin is missing or off. In Claude Code `[CAVEMAN]` also appears for Caveman's proxy (`@caveman-ai/cli`): when `ANTHROPIC_BASE_URL` points to a local port and `~/.caveman/run/<port>.json` names a running process. A proxy that is installed but not in use shows nothing. |
 | RTK `c:` | Tokens saved and percentage for this session: rows of RTK's `history.db` matched to the session through RTK's hook decisions (Claude Code) or the session's shell commands (OpenCode). OpenCode 2 loads only the newest messages, so after reopening a long session this can read low. |
 | RTK `t:` | All-time saved and input tokens from `rtk gain -f json`, and their ratio. |
 | claude-mem `c:` | The `work \| saved` line claude-mem injected into this session: read from the transcript (Claude Code) or from the local worker at `127.0.0.1:37777` (OpenCode). |
 | claude-mem `t:` | claude-mem's own formula over its database: saved = sum of `discovery_tokens` minus the tokens needed to read the observations (about one token per four characters); work = sum of `discovery_tokens`; the percentage is saved over work. It is a potential, not a measurement, and is shown without `~`. |
-| Caveman `c:` / `t:` | Only in `full` mode: output tokens × 0.65 / 0.35 for the session and for all sessions. This is an estimate from Caveman's benchmark ratio, so both numbers carry `~`. |
+| Caveman plugin `c:` / `t:` | Only in `full` mode: output tokens × 0.65 / 0.35 for the session and for all sessions. This is an estimate from Caveman's benchmark ratio, so both numbers carry `~`. |
+| Caveman proxy `t:` | All-time input tokens saved in Claude Code and their share of the original input, the same figures as `caveman stats --json --all-time --agent claude`. Caveman counts each request before and after compression with its own local tokenizer, so this is a count and not a ratio, shown without `~`; it is not the provider's billing count. There is no `c:`, because Caveman reports no figure for a running session. Next to the plugin's numbers it reads `proxy t:`. |
 
 A missing RTK or claude-mem shows `[RTK off]` or `[CLAUDE-MEM off]`. Ponytail and Caveman simply disappear.
 

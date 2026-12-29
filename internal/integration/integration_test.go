@@ -21,6 +21,7 @@ type env struct {
 	rtkDB                   string
 	memDir                  string
 	ocDir, ocDB, oldCaveLog string
+	caveHome                string
 	canned                  map[string]string
 }
 
@@ -29,6 +30,9 @@ func setup(t *testing.T) *env {
 	e := &env{dir: t.TempDir(), canned: map[string]string{}}
 	e.rtkDB = filepath.Join(e.dir, "history.db")
 	e.memDir = filepath.Join(e.dir, "claude-mem")
+	e.caveHome = filepath.Join(e.dir, "caveman-home")
+	t.Setenv("CAVEMAN_HOME", e.caveHome)
+	t.Setenv("ANTHROPIC_BASE_URL", "") // the developer's own proxy
 	oldGet, oldIn, oldLook, oldDB := cacheGet, inputDir, lookPath, rtkDBPath
 	oldMem, oldSet, oldClaude := claudeMemDir, claudeSettings, claudeDir
 	oldOC, oldOCDB, oldLog := openCodeDir, openCodeDB, oldCaveLogPath

@@ -74,7 +74,7 @@ var (
 // RegisterCaches teaches the cache how to compute every key this package reads.
 // Both the drawing process and the refresh process must call it first.
 func RegisterCaches() {
-	for _, key := range []string{keyRTKTotal, keyMemTotal, keyCaveTotal, keyCaveTotalOC} {
+	for _, key := range []string{keyRTKTotal, keyMemTotal, keyCaveTotal, keyCaveTotalOC, keyCaveProxy} {
 		cache.Register(key, func(ctx context.Context) ([]byte, error) { return compute(ctx, key) })
 	}
 	for _, p := range []string{prefixRTKHook, prefixRTKBash, prefixTx, prefixMemInj} {
@@ -95,6 +95,8 @@ func compute(ctx context.Context, key string) ([]byte, error) {
 		return computeCaveTotal(ctx)
 	case key == keyCaveTotalOC:
 		return computeCaveTotalOC(ctx)
+	case key == keyCaveProxy:
+		return computeCaveProxy(ctx)
 	case strings.HasPrefix(key, prefixRTKHook):
 		return computeRTKHook(ctx, strings.TrimPrefix(key, prefixRTKHook))
 	case strings.HasPrefix(key, prefixRTKBash):
