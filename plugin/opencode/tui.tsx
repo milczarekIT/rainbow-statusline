@@ -74,7 +74,7 @@ function start(collect: () => object, width: () => number) {
 }
 
 const StatusLine = (props: { lines: Segment[][] }) => (
-  <box flexDirection="column" paddingLeft={1}>
+  <box flexDirection="column" flexShrink={0} paddingLeft={1}>
     <For each={props.lines}>
       {(line) => (
         <text>
@@ -188,7 +188,8 @@ const setup = (context: ContextV2) => {
       sessionID,
       cwd: (session?.location ?? context.location ?? data.location.default()).directory,
       model: model && `${model.providerID}/${model.id}`,
-      variant: model?.variant,
+      // OpenCode 2 records "default" when no variant is chosen.
+      variant: model?.variant === "default" ? undefined : model?.variant,
       contextLimit: data.location.model
         .list(session?.location)
         ?.find((m) => m.providerID === model?.providerID && m.id === model?.id)?.limit.context,
